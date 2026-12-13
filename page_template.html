@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Выгодные билеты</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#6b7280; --line:#e5e7eb; --accent:#0b6bcb; --good:#0f7b45; --goodbg:#e6f4ec; --warn:#9a5b00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151b; --card:#1b2029; --text:#e8eaef; --muted:#9aa3b2; --line:#2b313c; --accent:#5aa7ff; --good:#5fd39a; --goodbg:#173326; --warn:#e8b25a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 16px 8px; max-width:1100px; margin:auto; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; }
+  .filters { max-width:1100px; margin:auto; padding:8px 16px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+  .filters label { font-size:13px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  select, input[type=search] { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); }
+  input[type=range] { width:140px; }
+  main { max-width:1100px; margin:auto; padding:8px 16px 40px; display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:6px; }
+  .card.deal { border-color:var(--good); }
+  .top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .city { font-weight:600; font-size:16px; }
+  .country { color:var(--muted); font-size:13px; }
+  .price { font-weight:700; font-size:20px; white-space:nowrap; }
+  .pair { color:var(--muted); font-size:12px; text-align:right; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:99px; background:var(--goodbg); color:var(--good); }
+  .row { font-size:13px; }
+  .muted { color:var(--muted); }
+  .bag { font-size:12px; }
+  .bag.lc { color:var(--warn); }
+  a.btn { margin-top:4px; align-self:flex-start; text-decoration:none; color:#fff; background:var(--accent); padding:6px 12px; border-radius:8px; font-size:13px; font-weight:600; }
+  .empty { grid-column:1/-1; text-align:center; color:var(--muted); padding:40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>✈️ Выгодные авиабилеты</h1>
+  <div class="sub" id="sub"></div>
+</header>
+<div class="filters">
+  <label>Откуда <select id="f-origin"><option value="">все</option></select></label>
+  <label>Месяц <select id="f-month"><option value="">любой</option></select></label>
+  <label>До <input type="range" id="f-price" min="20" step="10"> <b id="f-price-v"></b> €</label>
+  <label><input type="checkbox" id="f-direct"> только прямые</label>
+  <label><input type="checkbox" id="f-deal"> только со скидкой</label>
+  <label><input type="search" id="f-q" placeholder="город или страна"></label>
+  <label>Сортировка <select id="f-sort"><option value="price">по цене</option><option value="discount">по скидке</option><option value="date">по дате</option></select></label>
+</div>
+<main id="list"></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const MONTHS = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const WD = ['вс','пн','вт','ср','чт','пт','сб'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = iso => `${iso.slice(8,10)}.${iso.slice(5,7)} (${WD[new Date(iso.slice(0,10) + 'T12:00:00Z').getUTCDay()]}) ${iso.slice(11,16)}`;
+const stops = n => n === 0 ? 'прямой' : n === 1 ? '1 пересадка' : n + ' пересадки';
+
+$('sub').textContent = `Обновлено ${D.updated} · цены туда-обратно на 1 человека · «скидка» = дешевле обычной цены за последние 30 дней`;
+for (const o of [...new Set(D.offers.map(o => o.origin))]) $('f-origin').add(new Option(D.offers.find(x => x.origin === o).from_name, o));
+for (const m of [...new Set(D.offers.map(o => o.dep.slice(0,7)))].sort()) $('f-month').add(new Option(`${MONTHS[+m.slice(5)-1]} ${m.slice(0,4)}`, m));
+$('f-price').max = D.max_price; $('f-price').value = D.max_price;
+
+function render() {
+  const origin = $('f-origin').value, month = $('f-month').value, max = +$('f-price').value;
+  const q = $('f-q').value.trim().toLowerCase(), direct = $('f-direct').checked, deal = $('f-deal').checked;
+  $('f-price-v').textContent = max;
+  let list = D.offers.filter(o => (!origin || o.origin === origin) && (!month || o.dep.startsWith(month)) && o.price <= max
+    && (!direct || (o.transfers === 0 && o.return_transfers === 0)) && (!deal || o.discount > 0)
+    && (!q || (o.to_name + ' ' + o.country + ' ' + o.dest).toLowerCase().includes(q)));
+  const s = $('f-sort').value;
+  list.sort(s === 'discount' ? (a,b) => (b.discount ?? -999) - (a.discount ?? -999) || a.price - b.price
+          : s === 'date' ? (a,b) => a.dep.localeCompare(b.dep) : (a,b) => a.price - b.price);
+  $('list').innerHTML = list.length ? list.map(o => {
+    const isDeal = o.discount >= D.discount_percent;
+    return `<div class="card${isDeal ? ' deal' : ''}">
+      <div class="top"><div><div class="city">${esc(o.to_name)}</div><div class="country">${esc(o.country)} · из ${esc(o.from_name)}</div></div>
+        <div><div class="price">${Math.round(o.price)} €</div><div class="pair">на двоих ≈ ${Math.round(o.price*2)} €</div></div></div>
+      ${o.discount > 0 ? `<div><span class="badge">−${o.discount}% · обычно ≈ ${o.typical} €</span></div>` : ''}
+      <div class="row">🛫 ${fmt(o.dep)} · ${stops(o.transfers)}</div>
+      <div class="row">🛬 ${fmt(o.ret)} · ${stops(o.return_transfers)}</div>
+      <div class="row muted">${o.days} дн. · ${esc(o.airline_name)}</div>
+      <div class="bag${o.lowcost ? ' lc' : ''}">🧳 ${o.lowcost ? 'лоукостер: багаж за доплату' : 'багаж часто включён — проверьте'}</div>
+      <a class="btn" href="${esc(o.link)}" target="_blank" rel="noopener">Открыть билет</a></div>`;
+  }).join('') : '<div class="empty">Под эти фильтры ничего не нашлось</div>';
+}
+document.querySelectorAll('.filters select, .filters input').forEach(el => el.addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
