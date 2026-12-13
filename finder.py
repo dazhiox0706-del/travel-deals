@@ -1,4 +1,4 @@
-﻿"""Поиск выгодных авиабилетов: Travelpayouts (данные Aviasales) -> Telegram + веб-страница.
+"""Поиск выгодных авиабилетов: Travelpayouts (данные Aviasales) -> Telegram + веб-страница.
 
 Запуск:
     python finder.py                 # обычная проверка (нужны переменные окружения, см. README)
@@ -388,23 +388,28 @@ def telegram_text(o: dict, cities: dict, countries: dict) -> str:
 
 
 def send_telegram(alerts: list[dict], cfg: dict, cities: dict, countries: dict) -> None:
-    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    # TELEGRAM_CHAT_ID может содержать несколько номеров через запятую: группа, мама и т.д.
+    chats = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
     if not alerts:
         return
-    if not (token and chat):
+    if not (token and chats):
         print("i Telegram не настроен — сообщения не отправлены")
         return
     for i, o in enumerate(alerts):
         text = telegram_text(o, cities, countries)
         if i == len(alerts) - 1 and cfg.get("page_url"):
             text += f'\n\n<a href="{html.escape(cfg["page_url"], quote=True)}">Все варианты на странице</a>'
-        body = urllib.parse.urlencode({
-            "chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true",
-        }).encode()
-        try:
-            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=body, timeout=30)
-        except urllib.error.HTTPError as exc:
-            print(f"! Telegram: HTTP {exc.code} {exc.read()[:300]!r}", file=sys.stderr)
+        for chat in chats:
+            body = urllib.parse.urlencode({
+                "chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true",
+            }).encode()
+            try:
+                urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=body, timeout=30)
+            except urllib.error.HTTPError as exc:  # один недоступный чат не мешает остальным
+                print(f"! Telegram ({chat}): HTTP {exc.code} {exc.read()[:300]!r}", file=sys.stderr)
+            except Exception as exc:
+                print(f"! Telegram ({chat}): {exc}", file=sys.stderr)
 
 
 def build_page(offers: list[dict], cfg: dict, cities: dict, countries: dict, out_file: Path) -> None:
