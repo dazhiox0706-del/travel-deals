@@ -38,4 +38,4 @@ max_messages_per_run = 8
 
 # Ссылка на страницу с результатами (появится после настройки GitHub Pages),
 # бот будет добавлять её в сообщения. Пример: "https://ИМЯ.github.io/travel-deals/"
-page_url = ""
+page_url = "https://dazhiox0706-del.github.io/travel-deals/"
