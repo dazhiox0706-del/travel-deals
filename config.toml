@@ -36,6 +36,10 @@ always_notify_below = 60
 # Сколько находок максимум присылать в Telegram за одну проверку
 max_messages_per_run = 8
 
+# ЖИЛЬЁ: к каждому билету бот добавляет ссылки на Booking и Airbnb на те же даты, для 2 взрослых.
+# Максимальная цена отеля за ночь для ссылки "Отели до ... €"
+hotel_max_price_per_night = 100
+
 # Ссылка на страницу с результатами (появится после настройки GitHub Pages),
 # бот будет добавлять её в сообщения. Пример: "https://ИМЯ.github.io/travel-deals/"
 page_url = "https://dazhiox0706-del.github.io/travel-deals/"

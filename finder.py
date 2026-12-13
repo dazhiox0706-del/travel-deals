@@ -87,6 +87,62 @@ def month_list(n: int) -> list[str]:
 
 # ----------------------------------------------------------------- справочники
 
+def load_english_names(data_dir: Path, demo: bool) -> dict:
+    """Код города -> 'Barcelona, Spain' (для поисковых ссылок Booking/Airbnb)."""
+    path = data_dir / "cities_en.json"
+    names = load_json(path, {})
+    if names or demo:
+        return names
+    try:
+        countries = {c["code"]: c.get("name") or "" for c in http_get_json(f"{API}/data/en/countries.json")}
+        for c in http_get_json(f"{API}/data/en/cities.json"):
+            country = countries.get(c.get("country_code", ""), "")
+            name = c.get("name") or c["code"]
+            names[c["code"]] = f"{name}, {country}" if country else name
+        save_json(path, names)
+    except Exception as exc:
+        print(f"! Не удалось загрузить английские названия городов: {exc}", file=sys.stderr)
+    return names
+
+
+# Booking: коды фильтров (проверены на сайте 13.12.2026)
+BK_HOTELS, BK_APARTMENTS = "ht_id=204", "ht_id=201"
+BK_BREAKFAST, BK_HALF_BOARD = "mealplan=1", "mealplan=9"
+BK_ALL_INCLUSIVE = "mealplan=4;mealplan=3"  # all-inclusive + «все приёмы пищи»
+
+
+def stay_links(o: dict, en_names: dict, cfg: dict) -> list[tuple[str, str]]:
+    city = en_names.get(o["dest"], o["dest"])
+    checkin, checkout = o["dep"][:10], o["ret"][:10]
+    base = {
+        "ss": city, "checkin": checkin, "checkout": checkout, "group_adults": 2,
+        "no_rooms": 1, "group_children": 0, "selected_currency": "EUR", "lang": "ru",
+    }
+
+    def booking(*filters: str) -> str:
+        params = dict(base)
+        if filters:
+            params["nflt"] = ";".join(filters)
+        return "https://www.booking.com/searchresults.html?" + urllib.parse.urlencode(params)
+
+    max_night = int(cfg.get("hotel_max_price_per_night", 100))
+    airbnb = (
+        "https://www.airbnb.com/s/" + urllib.parse.quote(city.replace(", ", "--").replace(" ", "-"))
+        + "/homes?" + urllib.parse.urlencode(
+            {"checkin": checkin, "checkout": checkout, "adults": 2,
+             "room_types[]": "Entire home/apt", "currency": "EUR"}, quote_via=urllib.parse.quote)
+    )
+    return [
+        ("Все отели", booking(BK_HOTELS)),
+        (f"Отели до {max_night} €", booking(BK_HOTELS, f"price=EUR-min-{max_night}-1")),
+        ("С завтраком", booking(BK_HOTELS, BK_BREAKFAST)),
+        ("Завтрак+ужин", booking(BK_HOTELS, BK_HALF_BOARD)),
+        ("Всё включено", booking(BK_ALL_INCLUSIVE)),
+        ("Апартаменты Booking", booking(BK_APARTMENTS)),
+        ("Airbnb", airbnb),
+    ]
+
+
 def load_places(data_dir: Path, demo: bool) -> tuple[dict, dict]:
     """Города (код -> {name, country}) и страны (код -> название) на русском."""
     cities_path, countries_path = data_dir / "cities.json", data_dir / "countries.json"
@@ -323,8 +379,11 @@ def telegram_text(o: dict, cities: dict, countries: dict) -> str:
         f"🛬 обратно: {fmt_date(o['ret'])}, {stops(o['return_transfers'])}",
         f"🗓 {o['days']} дн. · {e(AIRLINES.get(o['airline'], o['airline']))}",
         f"🧳 {baggage_note(o['airline'])}",
-        f'<a href="{e(o["link"], quote=True)}">Открыть билет</a>',
+        f'<a href="{e(o["link"], quote=True)}">✈️ Открыть билет</a>',
     ]
+    if o.get("stays"):
+        links = " · ".join(f'<a href="{e(url, quote=True)}">{e(label)}</a>' for label, url in o["stays"])
+        lines.append(f"🏨 Жильё на эти даты: {links}")
     return "\n".join(lines)
 
 
@@ -400,6 +459,10 @@ def main() -> None:
     offers = filter_offers(raw, cfg, cities)
     offers = analyse(offers, cfg, history, datetime.now(timezone.utc).timestamp())
     alerts = pick_alerts(offers, cfg, history)
+
+    en_names = load_english_names(ROOT / "data", args.demo)
+    for o in offers:
+        o["stays"] = stay_links(o, en_names, cfg)
 
     if args.demo:
         print("\n\n".join(telegram_text(o, cities, countries) for o in alerts[:2]))

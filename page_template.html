@@ -33,6 +33,10 @@
   .bag { font-size:12px; }
   .bag.lc { color:var(--warn); }
   a.btn { margin-top:4px; align-self:flex-start; text-decoration:none; color:#fff; background:var(--accent); padding:6px 12px; border-radius:8px; font-size:13px; font-weight:600; }
+  .stays { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12px; margin-top:4px; padding-top:8px; border-top:1px solid var(--line); }
+  .stays .muted { width:100%; }
+  .stays a { text-decoration:none; color:var(--accent); border:1px solid var(--line); border-radius:99px; padding:3px 9px; }
+  .stays a:hover { border-color:var(--accent); }
   .empty { grid-column:1/-1; text-align:center; color:var(--muted); padding:40px; }
 </style>
 </head>
@@ -86,7 +90,8 @@ function render() {
       <div class="row">🛬 ${fmt(o.ret)} · ${stops(o.return_transfers)}</div>
       <div class="row muted">${o.days} дн. · ${esc(o.airline_name)}</div>
       <div class="bag${o.lowcost ? ' lc' : ''}">🧳 ${o.lowcost ? 'лоукостер: багаж за доплату' : 'багаж часто включён — проверьте'}</div>
-      <a class="btn" href="${esc(o.link)}" target="_blank" rel="noopener">Открыть билет</a></div>`;
+      <a class="btn" href="${esc(o.link)}" target="_blank" rel="noopener">✈️ Открыть билет</a>
+      ${o.stays ? `<div class="stays"><span class="muted">🏨 Жильё на эти даты:</span>${o.stays.map(([l,u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>` : ''}</div>`;
   }).join('') : '<div class="empty">Под эти фильтры ничего не нашлось</div>';
 }
 document.querySelectorAll('.filters select, .filters input').forEach(el => el.addEventListener('input', render));
